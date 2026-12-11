@@ -87,3 +87,13 @@ Open the local URL displayed by Vite in your browser.
 **Pavithra Mukku**
 
 GitHub: [Pavithra733](https://github.com/Pavithra733)
+## Screenshots
+
+### Document Library
+![KnowVault Document Library](screenshots/documents.png)
+
+### AI Assistant – Generated Answer
+![KnowVault AI Answer](screenshots/ai-assistant-answer.png)
+
+### AI Assistant – Source References
+![KnowVault AI Sources](screenshots/ai-assistant-sources.png)
