@@ -40,3 +40,4 @@ media/
 *.njsproj
 *.sln
 *.sw?
+.vercel
