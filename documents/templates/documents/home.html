@@ -1,0 +1,453 @@
+﻿{% load static %}
+{% load summary_filters %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KnowVault | Document Intelligence</title>
+    <link rel="stylesheet" href="{% static 'documents/style.css' %}">
+</head>
+<body>
+
+    <header class="navbar">
+        <a class="brand" href="/">
+            <span class="brand-icon">K</span>
+            <span>KnowVault</span>
+        </a>
+
+        <nav>
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How it works</a>
+        </nav>
+
+        <a class="nav-button" href="#workspace">Explore workspace</a>
+    </header>
+
+    <main>
+{% if messages %}
+    <div class="upload-messages">
+        {% for message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    </div>
+{% endif %}
+
+        <section class="hero">
+            <p class="eyebrow">
+                <span class="status-dot"></span>
+                YOUR KNOWLEDGE, ONE SEARCH AWAY
+            </p>
+
+            <h1>
+                Make your documents<br>
+                <span>work smarter.</span>
+            </h1>
+
+            <p class="hero-copy">
+                Upload technical documents, find key information,
+                and get answers grounded in your own files.
+            </p>
+<form method="get" action="{% url 'home' %}" class="smart-search">
+
+    <div class="search-modes">
+        <label class="search-mode">
+            <input
+                type="radio"
+                name="search_type"
+                value="keyword"
+                {% if search_type == "keyword" %}checked{% endif %}
+            >
+            <span>âŒ• Keyword Search</span>
+        </label>
+
+        <label class="search-mode">
+            <input
+                type="radio"
+                name="search_type"
+                value="semantic"
+                {% if search_type == "semantic" %}checked{% endif %}
+            >
+            <span>âœ¦ Semantic Search</span>
+        </label>
+    </div>
+    <div class="search-input-wrapper">
+        <span class="search-icon">âŒ•</span>
+
+        <input
+            type="text"
+            name="q"
+            placeholder="Ask or search your documents..."
+            value="{{ search_query }}"
+            required
+        >
+        <button type="submit" class="search-submit">
+            Search <span>â†’</span>
+        </button>
+    </div>
+    <p class="search-hint">
+        Search using exact keywords or discover information by meaning.
+    </p>
+
+    {% if search_query %}
+        <a class="clear-search" href="{% url 'home' %}">
+            Clear search
+        </a>
+    {% endif %}
+
+</form>
+            <div class="hero-actions">
+                <a class="primary-button" href="#workspace">
+                    Explore KnowVault <span>â†’</span>
+                </a>
+                <a class="secondary-button" href="#how-it-works">
+                    See how it works
+                </a>
+            </div>
+
+            <p class="trust-line">
+                <span>âœ“</span>
+                Designed for research papers, manuals, and technical PDFs
+            </p>
+        </section>
+        <section id="workspace" class="workspace">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">YOUR WORKSPACE</p>
+                    <h2>Knowledge at your fingertips</h2>
+                    <p>
+                        Explore the tools we will build for working with documents.
+                    </p>
+                </div>
+                <span class="demo-label">Preview</span>
+            </div>
+<div class="search-panel">
+    <form method="post" enctype="multipart/form-data"
+          action="{% url 'home' %}" class="upload-form">
+        {% csrf_token %}
+
+        <label for="title">Document title</label>
+        <input
+            type="text"
+            id="title"
+            name="title"
+            maxlength="255"
+            placeholder="Enter a document title"
+            required
+        >
+        <label for="file">Choose a PDF or TXT file (max 5 MB)</label>
+        <input
+            type="file"
+            id="file"
+            name="file"
+            accept=".pdf,.txt"
+            required
+        >
+        <button type="submit" class="primary-button">
+            Upload document â†‘
+        </button>
+    </form>
+</div>
+
+<!-- AI Question Answering -->
+<div class="search-panel ai-question-panel">
+
+    <form method="post" action="{% url 'home' %}" class="ai-question-form">
+        {% csrf_token %}
+
+        <input type="hidden" name="action" value="ask_question">
+
+        <label for="ai-question">
+            Ask a question about your documents
+        </label>
+
+        <div class="search-input-wrapper">
+            <input
+                type="text"
+                id="ai-question"
+                name="question"
+                placeholder="e.g. Explain the LIKE operator in SQL..."
+                value="{{ ai_question }}"
+                required
+            >
+
+            <button type="submit" class="search-submit">
+                Ask AI <span>â†’</span>
+            </button>
+        </div>
+
+        <p class="search-hint">
+            Ask naturally and get answers based on your uploaded documents.
+        </p>
+    </form>
+
+</div>
+
+<!-- Display AI Answer -->
+{% if ai_answer %}
+<section class="document-list ai-answer-section" id="ai-answer">
+
+    <h2>KnowVault's Answer</h2>
+
+    <article class="feature-card">
+
+        <h3>{{ ai_question }}</h3>
+
+        <div class="summary-content">
+            {{ ai_answer|render_summary }}
+        </div>
+
+    </article>
+
+    {% if ai_sources %}
+
+    <h3>Sources used</h3>
+
+    {% for source in ai_sources %}
+
+        <details class="summary-box">
+
+            <summary>
+                {{ source.document.title }}
+                â€” Passage {{ source.rank }}
+                (Similarity: {{ source.score|floatformat:4 }})
+            </summary>
+
+            <div class="search-snippet">
+                <p>{{ source.content }}</p>
+            </div>
+
+            <p>
+                <a href="{{ source.document.file.url }}" target="_blank">
+                    Open original document
+                </a>
+            </p>
+
+        </details>
+
+    {% endfor %}
+
+    {% endif %}
+
+</section>
+{% endif %}
+
+
+
+            <div class="feature-grid" id="features">
+                <article class="feature-card">
+                    <div class="feature-icon purple">â†‘</div>
+                    <h3>Document library</h3>
+                    <p>
+                        Ask questions naturally and receive AI-generated
+                        answers grounded in your uploaded documents.
+                    </p>
+                    <span class="card-link">
+                        Ask questions about your files â†’
+                    </span>
+                </article>
+
+                <article class="feature-card">
+                    <div class="feature-icon blue">âŒ•</div>
+                    <h3>Smart search</h3>
+                    <p>
+                        Find relevant information without scanning
+                        every page manually.
+                    </p>
+                   <span class="card-link">
+                        Search inside your documents â†’
+                    </span>
+                </article>
+
+                <article class="feature-card">
+                    <div class="feature-icon lilac">âœ¦</div>
+                    <h3>AI answers</h3>
+                    <p>
+                        Work toward answers grounded in document
+                        passages with source references.
+                    </p>
+                    <span class="card-link">
+                        AI integration planned â†’
+                    </span>
+                </article>
+            </div>
+
+{% if search_query and search_type == "semantic" %}
+<div class="document-list" id="semantic-results">
+
+    <h2>Semantic Search Results for "{{ search_query }}"</h2>
+
+    {% for result in semantic_results %}
+        <article class="feature-card">
+
+            <h3>{{ result.document.title }}</h3>
+
+            <p>
+                <strong>Similarity score:</strong>
+                {{ result.score|floatformat:4 }}
+            </p>
+            <div class="search-snippet">
+                <strong>Relevant passage:</strong>
+                <p>{{ result.content }}</p>
+            </div>
+            <p>
+                <a href="{{ result.document.file.url }}" target="_blank">
+                    Open original document
+                </a>
+            </p>
+        </article>
+    {% empty %}
+        <p>No relevant passages found. Try another question.</p>
+    {% endfor %}
+</div>
+{% endif %}
+<div class="document-list" id="search-results">
+    <h2>
+    {% if search_query %}
+        Search results for "{{ search_query }}"
+    {% else %}
+        Your documents
+    {% endif %}
+</h2>
+    {% for document in documents %}
+    <article class="feature-card">
+        <h3>{{ document.title }}</h3>
+        {% if search_query and document.search_snippet %}
+    <div class="search-snippet">
+        <strong>Matching text:</strong>
+        <p>{{ document.search_snippet }}...</p>
+    </div>
+{% endif %}
+        <p>
+            File:
+            <a href="{{ document.file.url }}" target="_blank">
+                {{ document.file.name }}
+            </a>
+        </p>
+        <p>
+            Uploaded: {{ document.uploaded_at|date:"d M Y, h:i A" }}
+        </p>
+        <form
+            method="post"
+            action="{% url 'delete_document' document.id %}"
+            onsubmit="return confirm('Are you sure you want to delete this document?');"
+>
+            {% csrf_token %}
+            <button type="submit" class="delete-button">
+            Delete document
+            </button>
+        </form>
+        <form
+            method="get"
+            action="{% url 'extract_document_text' document.id %}"
+>
+            <button type="submit">
+                Extract Text
+            </button>
+        </form>
+        <form method="post"
+            action="{% url 'summarize_document' document.id %}">
+            {% csrf_token %}
+            <button type="submit">Generate Summary</button>
+        </form>
+
+{% if document.summary %}
+    <details class="summary-box">
+        <summary>Document Summary</summary>
+
+        <div class="summary-content">
+            {{ document.summary|render_summary }}
+        </div>
+    </details>
+{% endif %}
+
+    </article>
+{% empty %}
+    {% if search_query %}
+        <p>No documents found for "{{ search_query }}". Try another keyword.</p>
+    {% else %}
+        <p>No documents uploaded yet. Upload your first document above.</p>
+    {% endif %}
+{% endfor %}
+</div>
+
+        </section>
+
+        <section id="how-it-works" class="how-section">
+            <p class="eyebrow">HOW IT WILL WORK</p>
+            <h2>From files to useful answers</h2>
+
+            <div class="steps">
+                <div>
+                    <span>01</span>
+                    <h3>Add documents</h3>
+                    <p>Upload supported PDF or text files.</p>
+                </div>
+
+                <div>
+                    <span>02</span>
+                    <h3>Find the context</h3>
+                    <p>Retrieve passages relevant to your question.</p>
+                </div>
+
+                <div>
+                    <span>03</span>
+                    <h3>Get an answer</h3>
+                    <p>Read an answer with references to its source.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <a class="brand footer-brand" href="/">
+            <span class="brand-icon">K</span>
+            <span>KnowVault</span>
+        </a>
+
+        <p>Know your documents. Find what matters.</p>
+        <span>Portfolio project Â· Under development</span>
+    </footer>
+
+
+{% if search_query %}
+<script>
+    window.addEventListener("load", function () {
+
+        const searchType = "{{ search_type }}";
+
+        const targetId = searchType === "semantic"
+            ? "semantic-results"
+            : "search-results";
+
+        const resultsSection = document.getElementById(targetId);
+
+        if (resultsSection) {
+            resultsSection.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+        }
+    });
+</script>
+{% endif %}
+{% if ai_answer %}
+<script>
+    window.addEventListener("load", function () {
+
+        const answerSection = document.getElementById("ai-answer");
+
+        if (answerSection) {
+            answerSection.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+        }
+
+    });
+</script>
+{% endif %}
+
+
+</body>
+</html>

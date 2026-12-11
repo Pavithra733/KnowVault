@@ -1,0 +1,5 @@
+Welcome to KnowVault.
+
+KnowVault is an AI-powered document intelligence platform.
+
+It helps users upload, store, search and understand documents.

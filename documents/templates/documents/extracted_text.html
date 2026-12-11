@@ -1,0 +1,132 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Extracted Text | KnowVault</title>
+
+    <link rel="stylesheet" href="{% static 'documents/style.css' %}">
+
+    <style>
+        .extracted-content {
+            max-width: 1000px;
+            margin: 50px auto;
+            padding: 35px;
+            background: #ffffff;
+            border-radius: 18px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-bottom: 25px;
+            color: #6546d7;
+            text-decoration: none;
+            font-weight: 600;
+            transition: color 0.2s ease;
+        }
+
+        .back-link:hover {
+            color: #4326a5;
+        }
+
+        .page-heading {
+            margin-bottom: 8px;
+            color: #24213a;
+            font-size: 30px;
+        }
+
+        .document-title {
+            margin-bottom: 25px;
+            color: #77738a;
+            font-size: 17px;
+            font-weight: 500;
+        }
+
+        .content-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        .content-label {
+            color: #35314c;
+            font-size: 17px;
+            font-weight: 600;
+        }
+
+        .extracted-text {
+            padding: 25px;
+            background: #f7f7fc;
+            border: 1px solid #e8e6f2;
+            border-radius: 12px;
+
+            color: #333344;
+            font-size: 15px;
+            line-height: 1.9;
+
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            word-break: normal;
+        }
+
+        .content-footer {
+            margin-top: 20px;
+            color: #89869a;
+            font-size: 13px;
+        }
+
+        @media (max-width: 600px) {
+            .extracted-content {
+                margin: 20px 12px;
+                padding: 20px;
+            }
+
+            .page-heading {
+                font-size: 24px;
+            }
+
+            .extracted-text {
+                padding: 16px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="extracted-content">
+
+        <a class="back-link" href="{% url 'home' %}">
+            ← Back to KnowVault
+        </a>
+
+        <h1 class="page-heading">Extracted Text</h1>
+
+        <h3 class="document-title">
+            {{ document.title }}
+        </h3>
+
+        <div class="content-header">
+            <span class="content-label">
+                Document Content
+            </span>
+        </div>
+
+        <div class="extracted-text">{{ extracted_text }}</div>
+
+        <p class="content-footer">
+            Extracted using KnowVault Document Intelligence.
+        </p>
+
+    </main>
+
+</body>
+</html>
