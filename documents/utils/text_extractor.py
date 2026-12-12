@@ -1,5 +1,6 @@
 
 import re
+from io import BytesIO
 from pypdf import PdfReader
 
 
@@ -25,16 +26,38 @@ def clean_extracted_text(text):
     return text.strip()
 
 
-def extract_text(file_path):
+def extract_text(file):
 
-    if file_path.lower().endswith(".txt"):
+    """
+    Extract text from PDF or TXT files.
 
-        with open(file_path, "r", encoding="utf-8") as file:
-            text = file.read()
+    Supports both local file paths and file objects
+    from remote storage such as Supabase.
+    """
 
-    elif file_path.lower().endswith(".pdf"):
+    # Read file contents
+    if hasattr(file, "read"):
 
-        reader = PdfReader(file_path)
+        filename = file.name.lower()
+        file.seek(0)
+        file_content = file.read()
+
+    else:
+
+        filename = str(file).lower()
+
+        with open(file, "rb") as uploaded_file:
+            file_content = uploaded_file.read()
+
+    # Extract TXT content
+    if filename.endswith(".txt"):
+
+        text = file_content.decode("utf-8")
+
+    # Extract PDF content
+    elif filename.endswith(".pdf"):
+
+        reader = PdfReader(BytesIO(file_content))
         pages = []
 
         for page in reader.pages:

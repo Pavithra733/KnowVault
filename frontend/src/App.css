@@ -863,3 +863,161 @@
 .delete-button:hover {
   background: #ffe2e2;
 }
+
+/* Authentication pages */
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 25px;
+  background: linear-gradient(135deg, #f7f5ff, #fdfcff);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 42px;
+  background: #ffffff;
+  border: 1px solid #eceaf3;
+  border-radius: 18px;
+  box-shadow: 0 15px 45px rgba(72, 58, 130, 0.08);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 38px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  color: #302b4a;
+}
+
+.auth-card .eyebrow {
+  margin-bottom: 12px;
+}
+
+.auth-card h1 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 29px;
+  color: #282541;
+  margin-bottom: 10px;
+}
+
+.auth-description {
+  color: #858197;
+  font-size: 13px;
+  line-height: 1.7;
+  margin-bottom: 27px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-form label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #514b70;
+  margin-bottom: 8px;
+}
+
+.auth-form input {
+  width: 100%;
+  padding: 13px 14px;
+  margin-bottom: 19px;
+  border: 1px solid #e9e6f1;
+  border-radius: 9px;
+  background: #fbfaff;
+  outline: none;
+  font-size: 13px;
+  color: #302b4a;
+  transition: 0.2s;
+}
+
+.auth-form input:focus {
+  border-color: #8068dc;
+  box-shadow: 0 0 0 3px rgba(128, 104, 220, 0.1);
+}
+
+.auth-submit {
+  width: 100%;
+  padding: 14px;
+  margin-top: 5px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #8068dc, #6552bd);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.auth-submit:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.auth-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-switch {
+  margin-top: 24px;
+  text-align: center;
+  font-size: 12px;
+  color: #858197;
+}
+
+.auth-switch button {
+  margin-left: 5px;
+  border: none;
+  background: transparent;
+  color: #705bc8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-switch button:hover {
+  text-decoration: underline;
+}
+
+.auth-card > p:last-child {
+  line-height: 1.6;
+}
+
+.sidebar-user {
+  min-width: 0;
+}
+
+.logout-button {
+  margin-top: 7px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #705bc8;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.logout-button:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 500px) {
+  .auth-card {
+    padding: 28px 22px;
+  }
+
+  .auth-card h1 {
+    font-size: 25px;
+  }
+}

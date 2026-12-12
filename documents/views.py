@@ -1,5 +1,8 @@
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+
 from .models import Document
 
 from documents.utils.text_extractor import extract_text
@@ -11,11 +14,11 @@ from documents.utils.embedding_utils import (
 )
 
 
+@login_required
 def home(request):
     search_query = request.GET.get("q", "").strip()
     search_type = request.GET.get("search_type", "keyword")
 
-    # Variables for AI question answering
     ai_question = ""
     ai_answer = ""
     ai_sources = []
@@ -24,7 +27,6 @@ def home(request):
 
         action = request.POST.get("action", "upload")
 
-        # Handle AI question answering
         if action == "ask_question":
 
             ai_question = request.POST.get("question", "").strip()
@@ -34,7 +36,10 @@ def home(request):
 
             else:
                 try:
-                    result = answer_question(ai_question)
+                    result = answer_question(
+                        ai_question,
+                        user=request.user
+                    )
 
                     ai_answer = result["answer"]
                     ai_sources = result["sources"]
@@ -46,7 +51,6 @@ def home(request):
                     )
                     print("AI question answering error:", error)
 
-        # Handle document upload
         else:
             title = request.POST.get("title", "").strip()
             uploaded_file = request.FILES.get("file")
@@ -65,14 +69,18 @@ def home(request):
 
             else:
                 document = Document.objects.create(
+                    owner=request.user,
                     title=title,
                     file=uploaded_file
                 )
 
                 try:
-                    document.extracted_text = extract_text(
-                        document.file.path
-                    )
+                    document.file.open("rb")
+
+                    try:
+                        document.extracted_text = extract_text(document.file)
+                    finally:
+                        document.file.close()
 
                     document.save(update_fields=["extracted_text"])
 
@@ -84,22 +92,37 @@ def home(request):
                     )
 
                 except Exception as error:
-                    messages.warning(
-                        request,
-                        "Document uploaded, but text extraction or semantic indexing "
-                        "could not be completed. Please check the server terminal."
-                    )
                     print("Document processing error:", error)
+
+                    try:
+                        if document.file:
+                            document.file.delete(save=False)
+                    except Exception as storage_error:
+                        print("File cleanup error:", storage_error)
+
+                    document.delete()
+
+                    messages.error(
+                        request,
+                        "Document processing failed. Please try again."
+                    )
 
                 return redirect("home")
 
-    documents = Document.objects.order_by("-uploaded_at")
+    # Only show this user's documents.
+    documents = Document.objects.filter(
+        owner=request.user
+    ).order_by("-uploaded_at")
+
     semantic_results = []
 
     if search_query:
 
         if search_type == "semantic":
-            semantic_results = semantic_search(search_query)
+            semantic_results = semantic_search(
+                search_query,
+                user=request.user
+            )
 
         else:
             documents = documents.filter(
@@ -129,8 +152,6 @@ def home(request):
             "search_query": search_query,
             "search_type": search_type,
             "semantic_results": semantic_results,
-
-            # AI question-answering data
             "ai_question": ai_question,
             "ai_answer": ai_answer,
             "ai_sources": ai_sources,
@@ -138,9 +159,14 @@ def home(request):
     )
 
 
+@login_required
 def delete_document(request, document_id):
     if request.method == "POST":
-        document = get_object_or_404(Document, id=document_id)
+        document = get_object_or_404(
+            Document,
+            id=document_id,
+            owner=request.user
+        )
 
         if document.file:
             document.file.delete(save=False)
@@ -151,11 +177,21 @@ def delete_document(request, document_id):
     return redirect("home")
 
 
+@login_required
 def extract_document_text(request, document_id):
-    document = get_object_or_404(Document, id=document_id)
+    document = get_object_or_404(
+        Document,
+        id=document_id,
+        owner=request.user
+    )
 
     try:
-        extracted_text = extract_text(document.file.path)
+        document.file.open("rb")
+
+        try:
+            extracted_text = extract_text(document.file)
+        finally:
+            document.file.close()
 
         if not extracted_text.strip():
             extracted_text = "No readable text found in this document."
@@ -163,11 +199,11 @@ def extract_document_text(request, document_id):
         document.extracted_text = extracted_text
         document.save(update_fields=["extracted_text"])
 
-        # Create embeddings after extracting text
         generate_document_embeddings(document)
 
     except Exception as error:
-        extracted_text = f"Could not extract text: {error}"
+        print("Text extraction error:", error)
+        extracted_text = "Could not extract text from this document."
 
     return render(
         request,
@@ -179,8 +215,13 @@ def extract_document_text(request, document_id):
     )
 
 
+@login_required
 def summarize_document(request, document_id):
-    document = get_object_or_404(Document, id=document_id)
+    document = get_object_or_404(
+        Document,
+        id=document_id,
+        owner=request.user
+    )
 
     if request.method == "POST":
         if not document.extracted_text.strip():
@@ -191,6 +232,7 @@ def summarize_document(request, document_id):
         else:
             document.summary = generate_summary(document.extracted_text)
             document.save(update_fields=["summary"])
+
             messages.success(
                 request,
                 "Document summary generated successfully!"

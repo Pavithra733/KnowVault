@@ -30,6 +30,27 @@ urlpatterns = [
         api_views.api_csrf_token,
         name="api_csrf_token"
     ),
+        # Authentication routes
+    path(
+        "api/auth/signup/",
+        api_views.api_signup,
+        name="api_signup"
+    ),
+    path(
+        "api/auth/login/",
+        api_views.api_login,
+        name="api_login"
+    ),
+    path(
+        "api/auth/logout/",
+        api_views.api_logout,
+        name="api_logout"
+    ),
+    path(
+        "api/auth/me/",
+        api_views.api_auth_me,
+        name="api_auth_me"
+    ),
 
     path(
         "api/documents/",

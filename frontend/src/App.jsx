@@ -4,6 +4,16 @@ import ReactMarkdown from "react-markdown";
 import "./App.css";
 
 function App() {
+  // Authentication states
+  const [user, setUser] = useState(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [authMode, setAuthMode] = useState("login");
+  const [authUsername, setAuthUsername] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+
   // Document states
   const [documents, setDocuments] = useState([]);
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(true);
@@ -20,20 +30,218 @@ function App() {
   const [isAsking, setIsAsking] = useState(false);
   const [askError, setAskError] = useState("");
 
-  // Group sources by document title
-  const groupedSources = (answer?.sources || []).reduce(
-    (groups, source) => {
-      const title = source.documentTitle || "Untitled document";
+  // Get Django CSRF token
+  async function getCsrfToken() {
+    const response = await fetch("/api/csrf/", {
+      credentials: "include",
+    });
 
-      if (!groups[title]) {
-        groups[title] = [];
+    if (!response.ok) {
+      throw new Error("Unable to obtain security token.");
+    }
+
+    const data = await response.json();
+    return data.csrfToken;
+  }
+
+  // Check current login session
+  async function checkAuth() {
+    const response = await fetch("/api/auth/me/", {
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      throw new Error("Unable to check login session.");
+    }
+
+    const data = await response.json();
+
+    if (data.authenticated) {
+      setUser(data);
+      return true;
+    }
+
+    setUser(null);
+    return false;
+  }
+
+  // Fetch only the logged-in user's documents
+  async function fetchDocuments() {
+    setIsLoadingDocuments(true);
+    setDocumentsError("");
+
+    try {
+      const response = await fetch("/api/documents/", {
+        credentials: "include",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to fetch documents.");
       }
 
-      groups[title].push(source);
-      return groups;
-    },
-    {}
-  );
+      setDocuments(data.documents || []);
+    } catch (error) {
+      setDocumentsError(error.message);
+    } finally {
+      setIsLoadingDocuments(false);
+    }
+  }
+
+  // Check authentication when the app loads
+  useEffect(() => {
+    let isMounted = true;
+
+    async function initializeApp() {
+      try {
+        const response = await fetch("/api/auth/me/", {
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          throw new Error("Unable to check login session.");
+        }
+
+        const data = await response.json();
+
+        if (!isMounted) return;
+
+        if (data.authenticated) {
+          setUser(data);
+
+          const documentsResponse = await fetch("/api/documents/", {
+            credentials: "include",
+          });
+
+          const documentsData = await documentsResponse.json();
+
+          if (!documentsResponse.ok) {
+            throw new Error(
+              documentsData.error || "Unable to fetch documents."
+            );
+          }
+
+          if (isMounted) {
+            setDocuments(documentsData.documents || []);
+          }
+        } else {
+          setUser(null);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setDocumentsError(error.message);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingDocuments(false);
+          setIsCheckingAuth(false);
+        }
+      }
+    }
+
+    initializeApp();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Handle login and signup
+  async function handleAuthentication(event) {
+    event.preventDefault();
+
+    setAuthError("");
+    setIsAuthenticating(true);
+
+    try {
+      const csrfToken = await getCsrfToken();
+
+      const endpoint =
+        authMode === "signup"
+          ? "/api/auth/signup/"
+          : "/api/auth/login/";
+
+      const requestBody =
+        authMode === "signup"
+          ? {
+              username: authUsername.trim(),
+              email: authEmail.trim(),
+              password: authPassword,
+            }
+          : {
+              username: authUsername.trim(),
+              password: authPassword,
+            };
+
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfToken,
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Authentication failed.");
+      }
+
+      // Get the authenticated user's details
+      const loggedIn = await checkAuth();
+
+      if (!loggedIn) {
+        throw new Error("Login was not completed. Please try again.");
+      }
+
+      // Clear authentication form
+      setAuthUsername("");
+      setAuthEmail("");
+      setAuthPassword("");
+
+      // Load the user's private documents
+      await fetchDocuments();
+    } catch (error) {
+      setAuthError(error.message);
+    } finally {
+      setIsAuthenticating(false);
+    }
+  }
+
+  // Handle logout
+  async function handleLogout() {
+    try {
+      const csrfToken = await getCsrfToken();
+
+      const response = await fetch("/api/auth/logout/", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "X-CSRFToken": csrfToken,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to log out.");
+      }
+
+      setUser(null);
+      setDocuments([]);
+      setQuestion("");
+      setAnswer(null);
+      setAskError("");
+      setUploadError("");
+      setUploadSuccess("");
+      setDocumentsError("");
+    } catch (error) {
+      alert(error.message);
+    }
+  }
 
   // Handle document upload
   async function handleUpload(event) {
@@ -46,24 +254,16 @@ function App() {
     setUploadSuccess("");
 
     try {
-      // Get CSRF token
-      const csrfResponse = await fetch("/api/csrf/");
+      const csrfToken = await getCsrfToken();
 
-      if (!csrfResponse.ok) {
-        throw new Error("Unable to obtain security token.");
-      }
-
-      const csrfData = await csrfResponse.json();
-
-      // Prepare file data
       const formData = new FormData();
       formData.append("file", file);
 
-      // Upload document
       const response = await fetch("/api/documents/upload/", {
         method: "POST",
+        credentials: "include",
         headers: {
-          "X-CSRFToken": csrfData.csrfToken,
+          "X-CSRFToken": csrfToken,
         },
         body: formData,
       });
@@ -74,21 +274,11 @@ function App() {
         throw new Error(data.error || "Document upload failed.");
       }
 
-      setUploadSuccess(data.message);
+      setUploadSuccess(data.message || "Document uploaded successfully.");
 
-      // Refresh document library
-      const documentsResponse = await fetch("/api/documents/");
-
-      if (!documentsResponse.ok) {
-        throw new Error("Uploaded, but unable to refresh the library.");
-      }
-
-      const documentsData = await documentsResponse.json();
-      setDocuments(documentsData.documents || []);
-
+      await fetchDocuments();
     } catch (error) {
       setUploadError(error.message);
-
     } finally {
       setIsUploading(false);
       event.target.value = "";
@@ -104,20 +294,15 @@ function App() {
     if (!confirmed) return;
 
     try {
-      const csrfResponse = await fetch("/api/csrf/");
-
-      if (!csrfResponse.ok) {
-        throw new Error("Unable to obtain security token.");
-      }
-
-      const csrfData = await csrfResponse.json();
+      const csrfToken = await getCsrfToken();
 
       const response = await fetch(
         `/api/documents/${documentId}/delete/`,
         {
           method: "POST",
+          credentials: "include",
           headers: {
-            "X-CSRFToken": csrfData.csrfToken,
+            "X-CSRFToken": csrfToken,
           },
         }
       );
@@ -128,88 +313,32 @@ function App() {
         throw new Error(data.error || "Unable to delete document.");
       }
 
-      // Refresh document library
-      const documentsResponse = await fetch("/api/documents/");
-
-      if (!documentsResponse.ok) {
-        throw new Error("Document deleted, but unable to refresh the library.");
-      }
-
-      const documentsData = await documentsResponse.json();
-      setDocuments(documentsData.documents || []);
-
-      alert(data.message);
-
+      await fetchDocuments();
+      alert(data.message || "Document deleted successfully.");
     } catch (error) {
       alert(error.message);
     }
   }
 
-  // Fetch documents when the component loads
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchDocuments() {
-      try {
-        const response = await fetch("/api/documents/");
-
-        if (!response.ok) {
-          throw new Error("Unable to fetch documents.");
-        }
-
-        const data = await response.json();
-
-        if (isMounted) {
-          setDocuments(data.documents || []);
-        }
-
-      } catch (error) {
-        if (isMounted) {
-          setDocumentsError(error.message);
-        }
-
-      } finally {
-        if (isMounted) {
-          setIsLoadingDocuments(false);
-        }
-      }
-    }
-
-    fetchDocuments();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
   // Handle AI question submission
   async function handleAskQuestion(event) {
     event.preventDefault();
 
-    if (!question.trim()) {
-      return;
-    }
+    if (!question.trim()) return;
 
     setIsAsking(true);
     setAskError("");
     setAnswer(null);
 
     try {
-      // Get Django CSRF token
-      const csrfResponse = await fetch("/api/csrf/");
+      const csrfToken = await getCsrfToken();
 
-      if (!csrfResponse.ok) {
-        throw new Error("Unable to obtain security token.");
-      }
-
-      const csrfData = await csrfResponse.json();
-
-      // Send question to Django
       const response = await fetch("/api/ask/", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRFToken": csrfData.csrfToken,
+          "X-CSRFToken": csrfToken,
         },
         body: JSON.stringify({
           question: question.trim(),
@@ -219,22 +348,155 @@ function App() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.error || "Unable to generate an answer."
-        );
+        throw new Error(data.error || "Unable to generate an answer.");
       }
 
-      // Store answer and sources
       setAnswer(data);
-
     } catch (error) {
       setAskError(error.message);
-
     } finally {
       setIsAsking(false);
     }
   }
 
+  // Group sources by document title
+  const groupedSources = (answer?.sources || []).reduce(
+    (groups, source) => {
+      const title = source.documentTitle || "Untitled document";
+
+      if (!groups[title]) {
+        groups[title] = [];
+      }
+
+      groups[title].push(source);
+      return groups;
+    },
+    {}
+  );
+
+  // Authentication loading screen
+  if (isCheckingAuth) {
+    return (
+      <div className="auth-page">
+        <div className="auth-card">
+          <div className="brand-icon">K</div>
+          <h2>KnowVault</h2>
+          <p>Checking your workspace...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Login and signup screen
+  if (!user) {
+    return (
+      <div className="auth-page">
+        <div className="auth-card">
+          <a href="/" className="auth-brand">
+            <span className="brand-icon">K</span>
+            <span>KnowVault</span>
+          </a>
+
+          <p className="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p>
+
+          <h1>
+            {authMode === "login"
+              ? "Welcome back"
+              : "Create your account"}
+          </h1>
+
+          <p className="auth-description">
+            {authMode === "login"
+              ? "Log in to explore your documents and get AI-powered answers."
+              : "Create an account to build your own private document library."}
+          </p>
+
+          <form className="auth-form" onSubmit={handleAuthentication}>
+            <label htmlFor="auth-username">Username</label>
+            <input
+              id="auth-username"
+              type="text"
+              placeholder="Enter your username"
+              value={authUsername}
+              onChange={(e) => setAuthUsername(e.target.value)}
+              required
+              autoComplete="username"
+              disabled={isAuthenticating}
+            />
+
+            {authMode === "signup" && (
+              <>
+                <label htmlFor="auth-email">Email address</label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  placeholder="Enter your email"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                  disabled={isAuthenticating}
+                />
+              </>
+            )}
+
+            <label htmlFor="auth-password">Password</label>
+            <input
+              id="auth-password"
+              type="password"
+              placeholder="Enter your password"
+              value={authPassword}
+              onChange={(e) => setAuthPassword(e.target.value)}
+              required
+              autoComplete={
+                authMode === "login"
+                  ? "current-password"
+                  : "new-password"
+              }
+              disabled={isAuthenticating}
+            />
+
+            {authError && (
+              <div className="ai-error">{authError}</div>
+            )}
+
+            <button
+              type="submit"
+              className="auth-submit"
+              disabled={isAuthenticating}
+            >
+              {isAuthenticating
+                ? "Please wait..."
+                : authMode === "login"
+                ? "Log in"
+                : "Create account"}
+            </button>
+          </form>
+
+          <p className="auth-switch">
+            {authMode === "login"
+              ? "Don't have an account?"
+              : "Already have an account?"}
+
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode(
+                  authMode === "login" ? "signup" : "login"
+                );
+                setAuthError("");
+              }}
+              disabled={isAuthenticating}
+            >
+              {authMode === "login" ? "Sign up" : "Log in"}
+            </button>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Main KnowVault dashboard
   return (
     <div className="app-shell">
 
@@ -266,11 +528,20 @@ function App() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="sidebar-avatar">KV</div>
+          <div className="sidebar-avatar">
+            {user.username?.slice(0, 2).toUpperCase() || "KV"}
+          </div>
 
-          <div>
-            <strong>My Workspace</strong>
+          <div className="sidebar-user">
+            <strong>{user.username}</strong>
             <small>Personal library</small>
+            <button
+              type="button"
+              className="logout-button"
+              onClick={handleLogout}
+            >
+              Log out
+            </button>
           </div>
         </div>
       </aside>
@@ -285,7 +556,7 @@ function App() {
 
           <div className="topbar-status">
             <span className="online-dot"></span>
-            Your knowledge workspace
+            Your private knowledge workspace
           </div>
         </header>
 
@@ -321,7 +592,6 @@ function App() {
               </div>
             </div>
 
-            {/* Question form */}
             <form onSubmit={handleAskQuestion}>
               <textarea
                 placeholder="Ask anything about your uploaded documents..."
@@ -344,14 +614,10 @@ function App() {
               </div>
             </form>
 
-            {/* Error message */}
             {askError && (
-              <div className="ai-error">
-                {askError}
-              </div>
+              <div className="ai-error">{askError}</div>
             )}
 
-            {/* AI Answer */}
             {answer && (
               <section className="ai-response" aria-live="polite">
                 <h3>KnowVault's Answer</h3>
@@ -376,7 +642,6 @@ function App() {
                   </ReactMarkdown>
                 </div>
 
-                {/* Source documents */}
                 {Object.keys(groupedSources).length > 0 && (
                   <div className="answer-sources">
                     <h4>Sources used</h4>
@@ -433,7 +698,6 @@ function App() {
 
             <div className="how-step">
               <span>01</span>
-
               <div>
                 <strong>Upload documents</strong>
                 <p>Bring your PDFs and text files together.</p>
@@ -442,7 +706,6 @@ function App() {
 
             <div className="how-step">
               <span>02</span>
-
               <div>
                 <strong>Find relevant context</strong>
                 <p>Discover information across your files.</p>
@@ -451,7 +714,6 @@ function App() {
 
             <div className="how-step">
               <span>03</span>
-
               <div>
                 <strong>Get AI answers</strong>
                 <p>Understand information with source references.</p>
@@ -467,9 +729,7 @@ function App() {
           <div className="section-heading">
             <div>
               <p className="eyebrow">YOUR LIBRARY</p>
-
               <h2>Your documents</h2>
-
               <p>
                 Manage and explore your knowledge collection.
               </p>
@@ -496,7 +756,6 @@ function App() {
             </>
           </div>
 
-          {/* Upload messages */}
           {uploadError && (
             <p className="ai-error">{uploadError}</p>
           )}
@@ -505,48 +764,36 @@ function App() {
             <p>{uploadSuccess}</p>
           )}
 
-          {/* Document loading state */}
           {isLoadingDocuments ? (
-
             <div className="empty-state">
               <h3>Loading documents...</h3>
               <p>Please wait while we fetch your library.</p>
             </div>
-
           ) : documentsError ? (
-
             <div className="empty-state">
               <h3>Unable to load documents</h3>
               <p>{documentsError}</p>
             </div>
-
           ) : documents.length === 0 ? (
-
             <div className="empty-state">
               <div className="folder-icon">▤</div>
-
               <h3>No documents yet</h3>
-
               <p>
                 Upload your first document to get started.
               </p>
             </div>
-
           ) : (
-
             <div className="document-grid">
               {documents.map((document) => (
                 <article
                   className="document-card"
                   key={document.id}
                 >
-
                   <div className="document-card-top">
                     <div className="document-card-icon">▤</div>
 
                     <div>
                       <h3>{document.title}</h3>
-
                       <p>
                         Uploaded{" "}
                         {new Date(
@@ -587,12 +834,10 @@ function App() {
                       Delete
                     </button>
                   </div>
-
                 </article>
               ))}
             </div>
           )}
-
         </section>
 
         {/* Footer */}

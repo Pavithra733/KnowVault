@@ -1,8 +1,12 @@
 
 import json
 from pathlib import Path
+from functools import wraps
 
-
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -18,23 +22,157 @@ from documents.utils.text_extractor import extract_text
 from documents.utils.summarizer import generate_summary
 
 
+# Check whether a user is logged in before allowing access to an API.
+def api_login_required(view_func):
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({
+                "error": "Please log in to continue."
+            }, status=401)
+
+        return view_func(request, *args, **kwargs)
+
+    return wrapper
+
+
+# Get CSRF token for React.
 @require_GET
 @ensure_csrf_cookie
 def api_csrf_token(request):
-    """
-    Provide a CSRF token for React POST requests.
-    """
     return JsonResponse({
         "csrfToken": get_token(request)
     })
 
 
+# Create a new account.
+@require_POST
+def api_signup(request):
+    try:
+        data = json.loads(request.body)
+
+        username = data.get("username", "").strip()
+        email = data.get("email", "").strip()
+        password = data.get("password", "")
+
+        if not username or not email or not password:
+            return JsonResponse({
+                "error": "Please fill in all fields."
+            }, status=400)
+
+        if User.objects.filter(username__iexact=username).exists():
+            return JsonResponse({
+                "error": "This username is already taken."
+            }, status=400)
+
+        if User.objects.filter(email__iexact=email).exists():
+            return JsonResponse({
+                "error": "An account with this email already exists."
+            }, status=400)
+
+        user = User(username=username, email=email)
+
+        try:
+            validate_password(password, user=user)
+        except ValidationError as error:
+            return JsonResponse({
+                "error": list(error.messages)
+            }, status=400)
+
+        user.set_password(password)
+        user.save()
+
+        login(request, user)
+
+        return JsonResponse({
+            "message": "Account created successfully!",
+            "user": {
+                "username": user.username,
+                "email": user.email,
+            }
+        }, status=201)
+
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({
+            "error": "Invalid JSON request."
+        }, status=400)
+
+
+# Log in an existing user.
+@require_POST
+def api_login(request):
+    try:
+        data = json.loads(request.body)
+
+        username = data.get("username", "").strip()
+        password = data.get("password", "")
+
+        if not username or not password:
+            return JsonResponse({
+                "error": "Please enter your username and password."
+            }, status=400)
+
+        user = authenticate(
+            request,
+            username=username,
+            password=password
+        )
+
+        if user is None:
+            return JsonResponse({
+                "error": "Invalid username or password."
+            }, status=401)
+
+        login(request, user)
+
+        return JsonResponse({
+            "message": "Login successful!",
+            "user": {
+                "username": user.username,
+                "email": user.email,
+            }
+        })
+
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({
+            "error": "Invalid JSON request."
+        }, status=400)
+
+
+# Log out the current user.
+@require_POST
+def api_logout(request):
+    logout(request)
+
+    return JsonResponse({
+        "message": "Logged out successfully!"
+    })
+
+
+# Check whether the current user is logged in.
 @require_GET
+def api_auth_me(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({
+            "authenticated": False
+        })
+
+    return JsonResponse({
+        "authenticated": True,
+        "user": {
+            "username": request.user.username,
+            "email": request.user.email,
+        }
+    })
+
+
+# Return only the logged-in user's documents.
+@require_GET
+@api_login_required
 def api_documents(request):
-    """
-    Return all uploaded documents as JSON.
-    """
-    documents = Document.objects.order_by("-uploaded_at")
+    documents = Document.objects.filter(
+        owner=request.user
+    ).order_by("-uploaded_at")
 
     document_list = []
 
@@ -53,12 +191,10 @@ def api_documents(request):
     })
 
 
+# Ask questions using only the logged-in user's documents.
 @require_POST
+@api_login_required
 def api_ask(request):
-    """
-    Receive a document from React, save it,
-    extract its text, generate embeddings and summary.
-   """
     try:
         data = json.loads(request.body)
 
@@ -75,7 +211,10 @@ def api_ask(request):
         }, status=400)
 
     try:
-        result = answer_question(question.strip())
+        result = answer_question(
+            question.strip(),
+            user=request.user
+        )
 
         sources = []
 
@@ -105,12 +244,10 @@ def api_ask(request):
         }, status=502)
 
 
+# Upload a document for the logged-in user.
 @require_POST
+@api_login_required
 def api_upload_document(request):
-    """
-    Receive a document from React, save it,
-    extract its text, and generate embeddings.
-    """
     uploaded_file = request.FILES.get("file")
 
     if not uploaded_file:
@@ -131,12 +268,19 @@ def api_upload_document(request):
     title = Path(uploaded_file.name).stem
 
     document = Document.objects.create(
+        owner=request.user,
         title=title,
         file=uploaded_file
     )
 
     try:
-        document.extracted_text = extract_text(document.file.path)
+        # Open the stored file from Supabase-compatible storage.
+        document.file.open("rb")
+
+        try:
+            document.extracted_text = extract_text(document.file)
+        finally:
+            document.file.close()
 
         if not document.extracted_text.strip():
             raise ValueError("No readable text found in the document.")
@@ -145,9 +289,9 @@ def api_upload_document(request):
 
         generate_document_embeddings(document)
 
-        # Generate and save document summary
         document.summary = generate_summary(document.extracted_text)
         document.save(update_fields=["summary"])
+
         return JsonResponse({
             "message": "Document uploaded and processed successfully!",
             "document": {
@@ -163,24 +307,32 @@ def api_upload_document(request):
     except Exception as error:
         print("Document processing error:", error)
 
-        # Remove the partially processed document and uploaded file.
+        # Remove the uploaded file and its database record if processing fails.
+        try:
+            if document.file:
+                document.file.delete(save=False)
+        except Exception as storage_error:
+            print("Uploaded file cleanup error:", storage_error)
+
         document.delete()
 
         return JsonResponse({
             "error": (
-                "The document was saved, but text extraction "
-                "or semantic indexing failed. Please check "
-                "the Django server terminal."
+                "The document could not be processed. "
+                "Please check the Django server terminal."
             )
         }, status=500)
 
 
+# Delete only a document owned by the logged-in user.
 @require_POST
+@api_login_required
 def api_delete_document(request, document_id):
-    """
-    Delete a document and its uploaded file.
-    """
-    document = get_object_or_404(Document, id=document_id)
+    document = get_object_or_404(
+        Document,
+        id=document_id,
+        owner=request.user
+    )
 
     try:
         if document.file:
